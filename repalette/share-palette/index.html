@@ -38,7 +38,6 @@ h1 { margin: 0; line-height: 1.3; overflow-wrap: anywhere; }
 <p class="note"></p>
 </main>
 <script>
-// The palette is only in the part after the #, which is never sent to the server.
 const texts = {
   ko: {
     unnamed: "내 팔레트", count: n => `색 ${n}개로 만든 팔레트`,
@@ -68,11 +67,11 @@ const text = texts[language];
 const hasApp = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const element = selector => document.querySelector(selector);
 
-// Accepts the same links as the app (PaletteLink.swift): #name.colors, each in Base64 with - and _.
-function read(hash) {
+// Accepts the same links as the app (PaletteLink.swift): ?name.colors, each in Base64 with - and _.
+function read(content) {
   const bytes = part => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
   try {
-    const parts = hash.slice(1).split(".");
+    const parts = content.split(".");
     const values = bytes(parts[1]);
     if (parts.length !== 2 || values.length % 3 || values.length < 6 || values.length > 48) return null;
     const hex = [...values].map(value => value.toString(16).padStart(2, "0")).join("");
@@ -87,7 +86,9 @@ function read(hash) {
 }
 
 function show() {
-  const palette = read(location.hash);
+  // Leaves out what a messenger may add to the link, like &fbclid=…
+  const content = location.search.match(/[\w.-]+/)?.[0] ?? "";
+  const palette = read(content);
   const blocks = () => palette.colors.map(color => {
     const block = document.createElement("i");
     block.style.background = "#" + color;
@@ -99,7 +100,7 @@ function show() {
   element(".colors").replaceChildren(...(palette ? blocks() : []));
   element(".strip").hidden = element(".colors").hidden = !palette;
   element(".main").hidden = !palette || !hasApp;
-  element(".main").href = "repalette://palette" + location.hash;
+  element(".main").href = "repalette://palette?" + content;
   element(".note").textContent = !palette ? "" : hasApp ? text.note : text.elsewhere;
   document.title = palette ? palette.name + " · Repalette" : "Repalette";
 }
@@ -108,7 +109,6 @@ document.documentElement.lang = language;
 element(".main").textContent = text.open;
 element("#store").textContent = text.store;
 element("#store").hidden = false;
-addEventListener("hashchange", show);
 show();
 </script>
 </body>
