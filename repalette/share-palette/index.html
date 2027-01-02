@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta property="og:title" content="Repalette 팔레트 · Palette · パレット">
+<meta property="og:site_name" content="Repalette">
+<meta property="og:image" content="https://wooklab.github.io/app-support/repalette/share-palette/preview.png">
+<title>Repalette</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+main { max-width: 480px; }
+.logo { display: flex; align-items: center; gap: 8px; margin: 0 0 20px; font-size: 15px; font-weight: 600; }
+.logo svg { width: 30px; height: 30px; }
+h1 { margin: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.strip { display: flex; height: 120px; margin: 16px 0 14px; border: 0.5px solid #8886; border-radius: 24px; overflow: hidden; }
+.strip i { flex: 1; }
+.colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 22px; }
+.colors i { height: 44px; border: 0.5px solid #8886; border-radius: 12px; }
+.button { display: block; margin-top: 10px; padding: 13px 20px; border-radius: 27px; background: #8883; color: var(--text); font-weight: 600; text-align: center; text-decoration: none; }
+.button.main { background: var(--text); color: var(--bg); }
+.note { margin-top: 16px; color: var(--muted); font-size: 14px; }
+:lang(ko) { word-break: keep-all; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+<p class="logo"><svg viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#f2f2f7"/><g fill="none" stroke-width="5" stroke-linecap="round" opacity=".9"><path d="M8 9L22 8" stroke="#ef4444"/><path d="M8 15L22 14.500" stroke="#f9c623"/><path d="M8 21L22 20.500" stroke="#3b82f6"/></g></svg>Repalette</p>
+<noscript>JavaScript를 켜면 팔레트가 보입니다. Turn on JavaScript to see the palette. JavaScriptをオンにすると、パレットが表示されます。</noscript>
+<h1></h1>
+<p class="meta"></p>
+<div class="strip" aria-hidden="true"></div>
+<div class="colors" aria-hidden="true"></div>
+<a class="button main" hidden></a>
+<a class="button" id="store" href="https://apps.apple.com/app/id6853646783" hidden></a>
+<p class="note"></p>
+</main>
+<script>
+// The palette is only in the part after the #, which is never sent to the server.
+const texts = {
+  ko: {
+    unnamed: "내 팔레트", count: n => `색 ${n}개로 만든 팔레트`,
+    open: "Repalette에서 열기", store: "App Store에서 받기",
+    note: "캘린더와 미리알림 목록의 색을 이 팔레트로 한 번에 바꿀 수 있습니다. 앱이 없으면 먼저 받은 뒤 이 페이지로 돌아와 열어 주세요. Repalette 1.4.0 이상이 필요합니다.",
+    elsewhere: "Repalette는 캘린더와 미리알림 목록의 색을 한 번에 바꾸는 iPhone 앱입니다. 이 팔레트를 쓰려면 iPhone에서 이 링크를 열어 주세요.",
+    broken: "팔레트를 열 수 없습니다", reason: "링크의 일부가 빠졌거나 잘못되었습니다. 링크를 다시 받아 열어 주세요.",
+  },
+  en: {
+    unnamed: "My Palette", count: n => `A palette of ${n} colors`,
+    open: "Open in Repalette", store: "Get It on the App Store",
+    note: "Use this palette to change the colors of your calendars and reminder lists all at once. If you don’t have the app, get it first, then come back to this page and open the palette. Requires Repalette 1.4.0 or later.",
+    elsewhere: "Repalette is an iPhone app that changes the colors of your calendars and reminder lists all at once. To use this palette, open this link on an iPhone.",
+    broken: "Can’t Open the Palette", reason: "Part of the link is missing or wrong. Ask for the link again.",
+  },
+  ja: {
+    unnamed: "マイパレット", count: n => `${n}色のパレット`,
+    open: "Repaletteで開く", store: "App Storeで入手",
+    note: "カレンダーとリマインダーのリストの色を、このパレットでまとめて変更できます。アプリをお持ちでない場合は、先に入手してからこのページに戻って開いてください。Repalette 1.4.0以降が必要です。",
+    elsewhere: "Repaletteは、カレンダーとリマインダーのリストの色をまとめて変更するiPhoneアプリです。このパレットを使うには、iPhoneでこのリンクを開いてください。",
+    broken: "パレットを開けません", reason: "リンクの一部が欠けているか、正しくありません。リンクをもう一度送ってもらってください。",
+  },
+};
+const language = navigator.languages.map(l => l.slice(0, 2).toLowerCase()).find(l => l in texts) ?? "en";
+const text = texts[language];
+// An iPad calls itself a Mac.
+const hasApp = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const element = selector => document.querySelector(selector);
+
+// Accepts the same links as the app (PaletteLink.swift): #name.colors, each in Base64 with - and _.
+function read(hash) {
+  const bytes = part => Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  try {
+    const parts = hash.slice(1).split(".");
+    const values = bytes(parts[1]);
+    if (parts.length !== 2 || values.length % 3 || values.length < 6 || values.length > 48) return null;
+    const hex = [...values].map(value => value.toString(16).padStart(2, "0")).join("");
+    const name = new TextDecoder("utf-8", { fatal: true }).decode(bytes(parts[0]));
+    return {
+      name: [...name.trim().replace(/\s+/g, " ")].slice(0, 50).join("") || text.unnamed,
+      colors: hex.match(/.{6}/g),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function show() {
+  const palette = read(location.hash);
+  const blocks = () => palette.colors.map(color => {
+    const block = document.createElement("i");
+    block.style.background = "#" + color;
+    return block;
+  });
+  element("h1").textContent = palette ? palette.name : text.broken;
+  element(".meta").textContent = palette ? text.count(palette.colors.length) : text.reason;
+  element(".strip").replaceChildren(...(palette ? blocks() : []));
+  element(".colors").replaceChildren(...(palette ? blocks() : []));
+  element(".strip").hidden = element(".colors").hidden = !palette;
+  element(".main").hidden = !palette || !hasApp;
+  element(".main").href = "repalette://palette" + location.hash;
+  element(".note").textContent = !palette ? "" : hasApp ? text.note : text.elsewhere;
+  document.title = palette ? palette.name + " · Repalette" : "Repalette";
+}
+
+document.documentElement.lang = language;
+element(".main").textContent = text.open;
+element("#store").textContent = text.store;
+element("#store").hidden = false;
+addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
